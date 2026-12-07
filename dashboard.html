@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Application Dashboard</title>
+<style>
+:root{--ink:#302930;--quiet:#625965;--line:#dbd3d9;--paper:#faf8f5;--forest:#69445e;--accent:#ece3e9;font:15px/1.48 "Instrument Sans","Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #835f79;outline-offset:3px}button{background:none;border:0}button:disabled{cursor:default}h1,h2,h3,p{margin:0}header{background:var(--forest);color:#fbfafb}.bar,main{max-width:1380px;margin:auto;padding:0 clamp(16px,5vw,84px)}.bar{height:64px;display:flex;align-items:center;gap:12px}.mark{display:grid;grid-template-columns:repeat(3,4px);align-items:end;gap:3px;height:20px}.mark i{height:100%;background:var(--accent)}.mark i:first-child{height:45%}.mark i:nth-child(2){height:72%}.brand{font:600 24px Georgia,serif;letter-spacing:-1px}.bar small{margin-left:auto;display:flex;align-items:center;gap:7px}.bar small:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}main{padding-bottom:60px;overflow-x:clip}.mast,.section-head,.row,.tools,.panel-head{display:flex;align-items:center;gap:12px}.mast,.section-head,.panel-head{justify-content:space-between}.mast{padding:38px 0 22px}.mast time,.eyebrow,.metric-label,.day,.subtle{font:11px/1.5 "IBM Plex Mono",Consolas,monospace;letter-spacing:.07em}.mast time,.eyebrow{color:var(--quiet);text-transform:uppercase}.mast h1{font:normal clamp(41px,5vw,72px)/1.07 Georgia,serif;letter-spacing:-.055em;margin:7px 0}.pill,.tools select,.tools input,dialog input,details input{border:1px solid var(--line);border-radius:6px;background:#fcfafb;padding:8px 12px}.pill:hover,.card button:hover{background:#ece3e9}.pill.primary{background:var(--forest);color:white;border-color:var(--forest)}.section-head{margin:10px 0}.section-head h2,.panel-head h2{font:normal 27px/1.2 Georgia,serif;letter-spacing:-.04em}
+#counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;position:relative;perspective:1100px;isolation:isolate}.metric{background:var(--tone);border:1px solid #513e4c20;border-radius:10px;min-height:151px;padding:15px;position:relative;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 2px 0 #49374710;transition:box-shadow .2s}.metric:nth-child(1){--tone:#ebe2e9}.metric:nth-child(2){--tone:#e7e1e9}.metric:nth-child(3){--tone:#ebe3e5}.metric:nth-child(4){--tone:#e6dfe7}.metric-head{display:flex;justify-content:space-between;align-items:center}.metric-label{text-transform:uppercase;font-weight:600}.handle{cursor:grab;padding:3px 8px;border-radius:4px}.handle:active{cursor:grabbing}.metric-main{display:flex;align-items:end;justify-content:space-between;gap:6px;text-align:left;padding:8px 0;width:100%}.metric-main b{font:normal 49px/.98 Georgia,serif;letter-spacing:-.05em}.metric-main b.na{font-size:20px}.metric footer{border-top:1px solid #59495633;padding-top:6px;display:flex;align-items:center;justify-content:space-between;font-size:12px}.metric footer button{padding:2px 0;text-decoration:underline;text-underline-offset:3px}.metric.back .metric-main b{font-family:inherit;letter-spacing:0;font-size:15px;line-height:1.3}.metric.back .metric-main{min-height:63px}.stacked{display:grid!important;grid-template-columns:minmax(0,250px)!important;justify-content:center;padding:12px 0 18px}.stacked .metric{grid-area:1/1;transform:translate(calc(var(--depth)*5px),calc(var(--depth)*3px)) rotate(calc(var(--depth)*2deg));z-index:calc(5 - var(--depth))}.stacked .metric:not(:first-child){pointer-events:none}
+.activity{display:grid;grid-template-columns:minmax(175px,1fr) 2fr;align-items:center;gap:25px;margin:18px 0 30px;padding:17px 22px;background:#f2edf0;border:1px solid var(--line);border-radius:8px}.activity strong{display:block;font-size:16px}.activity small,.muted,.subtle{color:var(--quiet)}#chart{min-width:0}#chart svg{width:100%;height:46px;display:block}.axis{display:flex;justify-content:space-between;font:10px Consolas,monospace;color:var(--quiet)}.trace{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .8s ease-out}@keyframes draw{from{stroke-dashoffset:1}}
+ .register-layout{display:grid;grid-template-columns:clamp(142px,18vw,206px) minmax(0,1fr);gap:clamp(14px,2vw,30px);align-items:start}
+.register-body{min-width:0}.register-body .tools{margin-top:0}
+#tabs{display:flex;position:relative;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;background:#3d333d;color:#ece6ec;border-radius:9px}
+#tabs button{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:100%;padding:8px 12px;text-align:left;line-height:1.35;border-radius:6px;font-size:14px;transition:color .18s}
+#tabs button.active{color:#493748;background:var(--accent)}
+#tabs[data-ready] button.active{background:transparent}
+#tabs button:hover:not(.active){background:#ffffff12}
+#tabs button:focus-visible{outline-color:#e9deea;outline-offset:1px}
+#tabs small:empty{display:none}
+#marker{pointer-events:none;position:absolute;top:0;left:0;border-radius:6px;background:var(--accent)}
+#tabs[data-ready] #marker{transition:transform .37s cubic-bezier(.22,1.12,.32,1),width .32s cubic-bezier(.2,1.08,.32,1),height .25s ease}
+@media(max-width:600px){.register-layout{grid-template-columns:minmax(96px,30%) minmax(0,1fr);gap:9px}#tabs{padding:5px;gap:2px}#tabs button{font-size:12px;gap:5px;padding:8px 6px}.register-body .tools>*{min-width:0;width:100%}.register-body .tools select{flex-basis:100%}.register-body .empty{padding:20px 10px}.register-body .card dl div{display:block}}
+
+.tools{margin:16px 0;flex-wrap:wrap}.tools input{flex:1;min-width:150px}.tools select{max-width:100%}.tools [hidden]{display:none}.error:empty{display:none}.error{margin:12px 0;color:#60374e;background:#f4e9f0;padding:10px 15px;border-radius:5px}#list,.panel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.card{padding:17px 19px;background:#fcfafb;border:1px solid var(--line);border-radius:7px;overflow-wrap:anywhere}.card strong{font:normal 22px/1.2 Georgia,serif}.card button,.card a{color:var(--forest);text-decoration:underline;padding:5px}.tag{font:11px Consolas,monospace;background:#ece3e9;padding:3px 5px}.card dl{margin:12px 0 0}.card dl div{display:flex;gap:12px;border-top:1px solid #ebe6e9;padding:4px 0}.card dt{font-size:12px;color:var(--quiet);min-width:80px}.card dd{margin:0}.empty,#list>p{grid-column:1/-1;border:1px dashed #d0c7cd;border-radius:6px;padding:28px;color:var(--quiet);text-align:center}.empty h3{font:normal 25px Georgia,serif;color:var(--ink);margin-bottom:5px}details.event{border-block:1px solid var(--line);margin:22px 0;padding:14px 0}summary{cursor:pointer;font-weight:600}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:15px 0}form label{font-size:12px;color:var(--quiet)}form input{width:100%;display:block;margin-top:4px}form button{align-self:end}
+dialog{width:min(1150px,94vw);max-height:84vh;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 18px 70px #48344633}dialog::backdrop{background:#33283464;backdrop-filter:blur(3px)}.panel-head{margin-bottom:18px}.panel-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.panel-grid .card{animation:rise .34s ease-out both;animation-delay:calc(min(var(--i),8)*25ms)}@keyframes rise{from{transform:translateY(8px);opacity:0}}
+@media(max-width:850px){#counts,.panel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mast{padding-top:25px}.metric{min-height:135px}}@media(max-width:540px){.mast{align-items:flex-end;gap:4px}.pill{font-size:13px}.mast h1{font-size:39px}.metric{padding:11px}.metric-label{font-size:10px}.activity{grid-template-columns:1fr;gap:8px}.panel-grid{grid-template-columns:1fr}.tools input{width:100%;flex-basis:100%}.tools select{flex:1}.section-head h2{font-size:23px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+.record-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px}.card dd{min-width:0}.record-head .tag{background:#ece3e9;border-radius:3px;padding:3px 6px}.panel-grid .card{min-width:0}.card a{display:inline-block;margin-top:8px}nav small{opacity:.8;font-variant-numeric:tabular-nums}
+/* Light workspace theme */
+:root {
+  color-scheme: light;
+  --ink: #302930;
+  --quiet: #625965;
+  --line: #dfd7dc;
+  --paper: #fff;
+  --forest: #69445e;
+  --accent: #ece3e9;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+body, header, .metric, .card, dialog, .tools input, .tools select, details input, .pill {background: white}
+header {color: var(--ink); border-bottom: 1px solid var(--line)}
+.bar {height: 54px}
+.mark i {background: var(--forest); border-radius: 1px}
+.brand {font-family: inherit; font-size: 19px; font-weight: 650}
+.bar small {color: var(--quiet)}
+.bar small:before {background: currentColor}
+.mast {padding: 30px 0 21px; border-bottom: 1px solid var(--line)}
+.mast h1 {font: 650 clamp(30px,4vw,50px)/1.12 "Segoe UI",sans-serif; letter-spacing: -.045em; margin-bottom: 0}
+.mast time {font-family: inherit; letter-spacing: .06em}
+.section-head {margin: 22px 0 12px}
+.section-head h2, .panel-head h2, .register-body h3, .empty h3, .card strong {font: 600 20px/1.3 "Segoe UI", sans-serif; letter-spacing: -.025em}
+.metric {min-height: 132px; border: 1px solid var(--line); box-shadow: none; border-radius: 8px}
+.metric-label {font: 600 13px/1.4 "Segoe UI",sans-serif; text-transform: none; letter-spacing: 0}
+.metric-main b {font: 600 42px/1 "Segoe UI",sans-serif; font-variant-numeric: tabular-nums}
+.metric-main span, .metric footer button, .card button, .card a {color: var(--forest)}
+.metric footer, .card dl div {border-color: var(--line)}
+.metric footer, .handle {color: var(--quiet)}
+.activity, .empty, #list>p {background: #faf8fa}
+.trace {stroke: var(--forest)}
+.pill:hover, .card button:hover, #tabs button:hover:not(.active) {background: #f3eef1}
+.pill.primary {background: var(--forest); color: white; font-weight: 600}
+.pill.primary:hover {background: #503448}
+.register-layout {grid-template-columns: clamp(168px,18vw,212px) minmax(0,1fr)}
+#tabs {align-items: stretch; background: white; border: 1px solid var(--line); color: var(--quiet); padding: 5px}
+#tabs button {width: 100%; min-height: 40px; font-weight: 500}
+#tabs button.active {color: #57354d; font-weight: 650}
+#tabs button:focus-visible, :focus-visible {outline-color: #835f79}
+#tabs button small {font-size: 12px}
+.register-body {padding: clamp(12px,1.7vw,24px); border: 1px solid var(--line); border-radius: 8px; min-height: 310px}
+.register-body h3 {margin-bottom: 14px}
+.empty, #list>p {border-color: var(--line); text-align: left}
+.record-head .tag, .tag {background: #f0ebef; color: #584752}
+.register-body [hidden] {display: none}
+@media(max-width:640px) {
+  .mast {align-items: flex-start; flex-wrap: wrap; gap: 12px}
+  .register-layout {grid-template-columns: clamp(98px,29vw,150px) minmax(0,1fr); gap: 7px}
+  #tabs {padding: 3px}
+  #tabs button {padding: 7px 5px; gap: 3px; min-height: 44px}
+  .metric {min-height: 118px}
+  .register-body {padding: 10px}
+}
+
+:root {
+  --ink: #302930;
+  --quiet: #625965;
+  --forest: #69445e;
+  --line: rgba(130, 108, 126, .26);
+  --glass: linear-gradient(145deg, rgba(255,255,255,.83), rgba(252,249,249,.54) 56%, rgba(237,227,232,.68));
+  --rim: inset 0 1px 1px white, inset 0 -1px 2px #ab96ac44, 0 8px 24px #57465810;
+}
+body {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 85% 14%, #d6cbd7 0%, transparent 44%),
+    radial-gradient(ellipse at 8% 52%, #e6dbd0 0%, transparent 46%),
+    linear-gradient(125deg, #faf8f5, #eae4e7 68%, #f4eeea);
+  background-attachment: fixed;
+  isolation: isolate;
+}
+header, .metric, .activity, #tabs, .register-body, .card, .event, dialog {
+  background: var(--glass); border: 1px solid rgba(255,255,255,.85);
+  box-shadow: var(--rim); backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+header {border-width: 0 0 1px}
+.metric, .activity, #tabs, .register-body, .card, .event, dialog {border-radius: 18px}
+.mast {border-color: var(--line)}
+.metric, .card {transition: scale .22s ease, box-shadow .22s ease; transform-origin: center}
+@media(hover:hover) and (pointer:fine) {
+  #counts:not(.stacked) .metric:hover, .card:hover {
+    scale: 1.024; z-index: 2;
+    box-shadow: inset 0 1px 2px white, 0 10px 26px #614a6223;
+  }
+}
+.metric {overflow: hidden}
+.metric::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(140px circle at 50% 0%, white, transparent);
+}
+.metric:hover::before {opacity: .65}
+.metric > * {position: relative}
+#tabs {padding: 7px; gap: 3px; position: sticky; top: 12px}
+#marker, #tabs:not([data-ready]) button.active {
+  background: linear-gradient(155deg,#ffffffdf 0%,#e9dfe7 54%,#d6c3d1 100%);
+  border-radius: 12px; box-shadow: inset 0 1px 2px white, inset 0 -1px 2px #9d80986b, 0 2px 5px #80657c30;
+}
+#marker {overflow: hidden}
+#marker::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(85px ellipse at 50% 0%, #ffffffb5, transparent);
+}
+#tabs button {border-radius: 12px}
+#tabs button:hover:not(.active) {background: #ffffff66}
+.activity {margin-top: 16px}
+.event {padding: 14px 18px}
+.empty, #list>p {background: #fbf8fa9e}
+.pill, .tools input, .tools select, details input, .filter-toggle {
+  border-radius: 12px; border: 1px solid #ad9cab8c; background: #ffffffb8;
+}
+.pill.primary {background: linear-gradient(145deg,#77556e,#69445e); border-color: transparent}
+.filter-toggle {padding: 8px 14px; color: var(--forest); font-weight: 600; display: inline-flex; gap: 8px; align-items: center}
+.filter-toggle svg {width: 15px; height: 15px}
+.filter-toggle[aria-expanded=true] {background: #ece2e9}
+.filter-drops {display: flex; flex-wrap: wrap; gap: 8px; min-width: 0}
+.filter-drops select {border-radius: 24px; max-width: 100%; min-width: 0}
+.filter-drops:not([hidden]) select {animation: split-drop .34s cubic-bezier(.2,.85,.25,1) backwards}
+.filter-drops select:nth-child(2) {animation-delay: .055s}
+@keyframes split-drop {from {opacity: 0; transform: translateX(-18px) scale(.78,.88); border-radius: 45%} 70% {transform: scale(1.035,.98)}}
+dialog {background: linear-gradient(140deg,#fcfafbf5,#eae2e8f5)}
+@media(max-width:640px) {
+  #tabs {padding: 3px; position: relative; top: auto}
+  .filter-drops {width: 100%}
+  .register-body .tools .filter-toggle {width: auto}
+}
+@media(prefers-reduced-motion:reduce) {
+  .metric::before {display: none}
+  #counts:not(.stacked) .metric:hover, .card:hover {scale: 1}
+  .filter-drops select {animation: none!important}
+}
+
+.view-head {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px}
+.view-head h3 {margin:0}
+#stageField {font-size:13px; color:var(--quiet)}
+#stageSelect {padding:6px; max-width:100%; border:1px solid var(--line); border-radius:10px; background:#ffffffad}
+#addEvent {border-radius:24px; background:linear-gradient(135deg,#886a80,#69445e); box-shadow:inset 0 1px 2px #ffffff80,0 3px 10px #50374820}
+#eventEditor {padding:0; overflow:hidden}
+#eventEditor > summary {display:flex; align-items:center; gap:12px; padding:14px 19px; list-style:none}
+#eventEditor > summary::-webkit-details-marker {display:none}
+#eventEditor > summary::after {content:""; width:7px; height:7px; border:solid var(--quiet); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-left:auto}
+#eventEditor[open] > summary::after {transform:rotate(225deg)}
+.calendar-symbol {display:grid; place-items:center; width:36px; height:36px; border-radius:12px; background:linear-gradient(150deg,#fff,#e3d3df); color:var(--forest); box-shadow:var(--rim)}
+#eventForm {border-top:1px solid var(--line); padding:18px; margin:0; grid-template-columns:repeat(2,minmax(0,1fr))}
+#eventForm input {min-width:0; background:#ffffffa8}
+.event-options {grid-column:1/-1}
+.event-options summary {font-size:13px; color:var(--forest)}
+.event-options div {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding-top:10px}
+#eventForm button {grid-column:1/-1; justify-self:end}
+#eventForm small {display:block; margin-top:4px}
+@media(max-width:540px){#eventForm,.event-options div{grid-template-columns:1fr}#stageField{max-width:100%}}
+.workspace-notice, #error:not(:empty) {
+  margin: 14px 0; border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px 16px; background: var(--glass); box-shadow: var(--rim);
+}
+.workspace-notice:not([hidden]) {display: flex; align-items: center; gap: 13px}
+.workspace-notice svg {color: var(--forest); flex: none}
+.workspace-notice strong {color: var(--forest); font-size: 14px}
+.workspace-notice p {font-size: 13px; color: var(--quiet); margin-top: 2px}
+.workspace-notice code {font-size: .96em; color: var(--ink); overflow-wrap: anywhere}
+#error:not(:empty) {border-inline-start: 3px solid #93647e; color: #60374e}
+</style>
+</head><body>
+<header><div class="bar"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand">Folio</span><small id="connection">Connecting</small></div></header>
+<main><noscript>Enable JavaScript and open the dashboard through Start-Dashboard.cmd to use the interactive views.</noscript><div class="mast"><div><time id="today"></time><h1>Application desk</h1></div><button class="pill primary" id="addEvent" aria-controls="eventEditor" aria-expanded="false"><span aria-hidden="true">＋</span> Add event</button></div>
+<aside id="workspaceNotice" class="workspace-notice" role="status" hidden>
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 14h6m-3-3 3 3-3 3"/></svg>
+  <div><strong>Connect your workspace</strong><p>Open <code>Start-Dashboard.cmd</code> in your workspace folder to load your application records.</p></div>
+</aside><div class="error" role="status" id="error"></div>
+<section aria-label="Overview"><div class="section-head"><h2>Overview</h2><button class="pill" id="stack" aria-pressed="false">Stack cards</button></div>
+<div id="counts"></div><section class="activity"><div><strong>Application activity</strong><small>Last seven days</small></div><div id="chart"></div></section></section>
+<section><div class="section-head"><h2>Application register</h2></div><div class="register-layout"><nav id="tabs" aria-label="Application views"><span aria-hidden="true" id="marker"></span>
+  <button data-view="Leads" class="active" aria-current="page">Leads <small></small></button>
+  <button data-view="Applications">Applications <small></small></button>
+  <button data-view="Queue">Action queue <small></small></button>
+  <button data-view="Calendar">7-day calendar <small></small></button>
+</nav><div class="register-body"><div class="view-head"><h3 id="viewTitle" aria-live="polite">Leads</h3><label id="stageField" hidden>Stage <select id="stageSelect"><option value="Applied" data-label="Applied">Applied</option><option value="Pending" data-label="Pending">Pending</option><option value="Draft" data-label="Draft">Draft</option><option value="Interview" data-label="Interview">Interview</option><option value="Rejected" data-label="Rejected">Rejected</option><option value="Offer" data-label="Offer received">Offer received</option><option value="Needs review" data-label="Needs review">Needs review</option></select></label></div>
+<div class="tools"><input aria-label="Search company or title" type="search" id="search" placeholder="Search company or title"><button type="button" class="filter-toggle" id="filterToggle" aria-expanded="false" aria-controls="filterDrops" hidden><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h14M5 10h10M8 15h4"/></svg><span>Filters</span></button><div class="filter-drops" id="filterDrops" hidden><select aria-label="Source" id="sourceFilter"><option value="">All sources</option></select><select aria-label="Status" id="statusFilter"><option value="">All statuses</option></select></div></div>
+<div id="list"></div></div></div></section><details class="event" id="eventEditor"><summary><span class="calendar-symbol" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/></svg></span>Add calendar event</summary>
+<form id="eventForm">
+  <label>Event<input name="event" placeholder="e.g. Second interview" required></label>
+  <label>Date<input name="date" type="date" required></label>
+  <label>Company<input name="company" required></label>
+  <label>Job title<input name="title" required></label>
+  <details class="event-options"><summary>Optional details</summary><div>
+    <label>Application ID<input name="applicationId" aria-describedby="idHint"><small id="idHint">For roles with the same company and title.</small></label>
+    <label>Notes<input name="notes"></label>
+  </div></details>
+  <button class="pill primary" type="submit">Save event</button>
+</form></details></main>
+<dialog id="panel" aria-labelledby="panelTitle"><div class="panel-head"><h2 id="panelTitle"></h2><button class="pill" id="panelClose">Close ×</button></div><div class="panel-grid" id="panelRows"></div></dialog>
+<script type="module">
+// Navigation stays available when the data module or local server is offline.
+let model, moduleError;
+try { model = await import("./shared-model.js"); }
+catch (error) { moduleError = error; }
+const {classifyTrackerRow, classifyTrackerRowDetail, countTracker, upcomingEvents,
+  formatLocalDate, filterVisibleLeads, getViewAvailability, actionQueue} = model || {};
+let data = { "tracker.csv": [], "job_pool.csv": [], "blocker_queue.csv": [], "follow_up.csv": [], "application_log.csv": [] };
+let fileStatus = {};
+let view = "Leads";
+let healthOk = false;
+
+function norm(s) { return String(s || "").trim().toLowerCase(); }
+function esc(s) { return String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function escAttr(s) { return esc(s).replace(/'/g, "&#39;"); }
+
+function outcomeButtons(r) {
+  const id = escAttr(r["Application ID"] || "");
+  const jobId = escAttr(r["Job ID"] || "");
+  const company = escAttr(r.Company);
+  const title = escAttr(r.Program);
+  return "<br><button data-outcome='Offer' data-application-id='" + id + "' data-job-id='" + jobId + "' data-company='" + company + "' data-title='" + title + "'>Offer received</button> <button data-outcome='Rejected' data-application-id='" + id + "' data-job-id='" + jobId + "' data-company='" + company + "' data-title='" + title + "'>Rejected</button>";
+}
+
+function trackerCard(r) {
+  const detail = classifyTrackerRowDetail(r);
+  const kind = detail.category;
+  // Offer and Rejected buttons appear on Applied, Interview, Offer, and
+  // Rejected cards, so a mistaken result (for example an Offer recorded
+  // in error) can be corrected from the card itself.
+  const actions = (kind === "Applied" || kind === "Interview" || kind === "Offer" || kind === "Rejected") ? outcomeButtons(r) : "";
+  const fields = [
+    ["Application ID", r["Application ID"]], ["Job ID", r["Job ID"]],
+    ["Status",r["Current Status"]], ["Applied",r["Apply Date"]], ["Source", r.Source],
+    ["Position",r.Position], ["Notes",r.Notes], ["Interview 1",r["Interview 1"]],
+    ["Interview 2",r["Interview 2"]], ["Video interview",r["Video Interview"]],
+    ["OT",r.OT], ["Offer date",r["Offer Date"]], ["Reject date",r["Reject Date"]]
+  ];
+  return recordCard(r.Company, r.Program, detail.label, fields, actions);
+}
+
+function recordCard(company, title, label, fields, actions) {
+  const details = fields.filter(([,value]) => value).map(([key,value]) =>
+    `<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`
+  ).join("");
+  return `<article class="card"><div class="record-head"><span class="eyebrow">${esc(company)}</span>${label ? '<span class="tag">'+esc(label)+'</span>' : ''}</div><strong>${esc(title)}</strong><dl>${details}</dl>${actions}</article>`;
+}
+
+function leadCard(l) {
+  const link = /^https?:\/\//i.test(l.url || "") ?
+    `<a href="${escAttr(l.url)}" target="_blank" rel="noopener">Official posting ↗</a>` : "";
+  return recordCard(l.company, l.title, l.cohort_match_status || l.status, [
+    ["Location",l.location], ["Job ID",l.job_id], ["Published",l.posted_date],
+    ["Deadline",l.deadline], ["Match rationale",l.match_reason], ["Gaps",l.main_gaps],
+    ["Suggested CV",l.suggested_resume_version], ["Data origin",l.field_origin]
+  ],link);
+}
+
+function fileOk(name) {
+  return healthOk && (!fileStatus[name] || fileStatus[name].status === "ok");
+}
+
+const $ = id => document.getElementById(id);
+const motion = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const modules = [
+  {name:"Leads", source:"Leads", hint:"Open lead pool", back:"Verified leads outside the tracker."},
+  {name:"Applications", source:"All", hint:"Total tracker rows", back:"Every application recorded in the tracker."},
+  {name:"Interview", source:"Interview", hint:"Interview stage", back:"Applications currently at interview stage."},
+  {name:"Offer", source:"Offer", hint:"Offer received", back:"Applications currently classified as offers."}
+];
+let order = modules.map(m => m.name);
+try {
+  const saved = JSON.parse(localStorage.getItem("folio-module-order"));
+  if (Array.isArray(saved) && saved.length === order.length && order.every(name => saved.includes(name))) order = saved;
+} catch {}
+let stacked = false;
+let opener;
+let closing = false;
+function rowsFor(key) {
+  if (key === "Leads") return filterVisibleLeads(data["job_pool.csv"], data["tracker.csv"]);
+  const rows = data["tracker.csv"];
+  return key === "All" ? rows : rows.filter(r => classifyTrackerRow(r) === key);
+}
+function available(key) {
+  return fileOk("tracker.csv") && (key !== "Leads" || fileOk("job_pool.csv"));
+}
+function modelFor(el) { return modules.find(m => m.name === el.dataset.name); }
+function numberIn(el, value) {
+  if (el.dataset.value === String(value)) return;
+  const start = Number(el.textContent) || 0;
+  el.dataset.value = String(value);
+  el.classList.toggle("na", value === "Unavailable");
+  cancelAnimationFrame(el.frame);
+  if (!motion() || !Number.isFinite(value)) { el.textContent = value; return; }
+  const begin = performance.now();
+  function tick(now) {
+    const p = Math.min(1,(now-begin)/500);
+    el.textContent = Math.round(start+(value-start)*(1-(1-p)**3));
+    if (p<1) el.frame = requestAnimationFrame(tick);
+  }
+  el.frame = requestAnimationFrame(tick);
+}
+function buildModules() {
+  $("counts").innerHTML = order.map(name => {
+    const m = modules.find(item => item.name === name);
+    return `<article class="metric" data-name="${name}"><div class="metric-head"><span class="metric-label">${name}</span><button class="handle" draggable="true" aria-label="Move ${name}; use arrow keys or drag" title="Drag to reorder or use arrow keys">⠿</button></div><button class="metric-main" aria-label="Expand ${name}"><b></b><span aria-hidden="true">↗</span></button><footer><span>${m.hint}</span><button class="flip" aria-label="Flip ${name}">Details</button></footer></article>`;
+  }).join("");
+  updateDepth();
+}
+function updateDepth() {
+  [...$("counts").children].forEach((el,i) => {
+    el.style.setProperty("--depth", i);
+    el.inert = stacked && i>0;
+  });
+}
+function drawActivity() {
+  const dates = Array.from({length:7},(_,i) => {
+    const d = new Date(); d.setDate(d.getDate()-6+i); return d;
+  });
+  if (!fileOk("tracker.csv")) {
+    $("chart").textContent = "Unavailable · tracker.csv"; return;
+  }
+  const counts = dates.map(d => data["tracker.csv"].filter(r => r["Apply Date"] === formatLocalDate(d)).length);
+  const peak = Math.max(1,...counts);
+  const points = counts.map((v,i) => (2+i*99)+","+(39-33*v/peak)).join(" ");
+  const short = d => d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  $("chart").innerHTML = `<svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label="${dates.map((d,i)=>short(d)+': '+counts[i]).join(', ')}"><path d="M0 6H600 M0 22H600 M0 39H600" stroke="#dfd7dc" fill="none" stroke-dasharray="2 5"/><polyline class="trace" pathLength="1" points="${points}" stroke="#69445e" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="axis"><span>${short(dates[0])}</span><span>${counts.reduce((a,b)=>a+b,0)} applications</span><span>${short(dates[6])}</span></div>`;
+}
+function renderCounts() {
+  for (const el of $("counts").children) {
+    const m = modelFor(el);
+    const value = available(m.source) ? rowsFor(m.source).length : "Unavailable";
+    if (!el.classList.contains("back")) numberIn(el.querySelector("b"),value);
+  }
+  const c = countTracker(data["tracker.csv"]);
+  const stages = {Leads:rowsFor("Leads").length,Applied:c.applied,Pending:c.pending,Draft:c.draft+c.saved,Interview:c.interview,Rejected:c.rejected,Offer:c.offer,"Needs review":c.needsReview};
+  for (const option of $("stageSelect").options) {
+    const key = option.value;
+    option.textContent = option.dataset.label + " · " + (available(key) ? stages[key] : "–");
+  }
+  for (const btn of $("tabs").querySelectorAll("button")) {
+    const k=btn.dataset.view;
+    if(k in stages) btn.querySelector("small").textContent = available(k) ? stages[k] : "–";
+  }
+}
+function flipLayout(change) {
+  const cards = [...$("counts").children];
+  cards.forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
+  const before = cards.map(el => el.getBoundingClientRect());
+  change(); updateDepth();
+  if (!motion()) return;
+  cards.forEach((el,i) => {
+    const last = el.getBoundingClientRect(), first=before[i];
+    el.animate([{transformOrigin:"top left",transform:`translate(${first.x-last.x}px,${first.y-last.y}px) scale(${first.width/last.width},${first.height/last.height})`},{transform:getComputedStyle(el).transform}],{duration:440,easing:"cubic-bezier(.2,.86,.22,1.05)"});
+  });
+}
+function reorder(card, target) {
+  if (!card || !target || card===target || stacked) return;
+  flipLayout(()=>{
+    const cards=[...$("counts").children];
+    $("counts").insertBefore(card,cards.indexOf(card)<cards.indexOf(target)?target.nextSibling:target);
+  });
+  try { localStorage.setItem("folio-module-order",JSON.stringify([...$("counts").children].map(el=>el.dataset.name))); } catch {}
+}
+function settleCards() {
+  for (const el of $("counts").children) el.getAnimations().forEach(a=>a.cancel());
+}
+window.addEventListener("resize",settleCards);
+matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change",settleCards);
+let dragging;
+$("counts").addEventListener("dragstart", e=>{
+  dragging=e.target.closest(".metric"); e.dataTransfer.setData("text/plain",dragging.dataset.name);
+});
+$("counts").addEventListener("dragover", e=>{ if(dragging) e.preventDefault(); });
+$("counts").addEventListener("drop", e=>{ e.preventDefault(); reorder(dragging,e.target.closest(".metric")); });
+$("counts").addEventListener("dragend",()=>dragging=null);
+$("counts").addEventListener("keydown",e=>{
+  if(!e.target.matches(".handle") || !["ArrowLeft","ArrowRight"].includes(e.key)) return;
+  e.preventDefault(); const card=e.target.closest(".metric");
+  reorder(card,e.key==="ArrowLeft"?card.previousElementSibling:card.nextElementSibling); e.target.focus();
+});
+$("stack").onclick=()=>{
+  flipLayout(()=>{ stacked=!stacked; $("counts").classList.toggle("stacked",stacked); });
+  $("stack").setAttribute("aria-pressed",stacked);
+  $("stack").textContent=stacked?"Spread cards":"Stack cards";
+};
+function panelMotion(reverse) {
+  if (!motion()) return null;
+  const panel=$("panel"), start=opener.closest(".metric").getBoundingClientRect(), end=panel.getBoundingClientRect();
+  const frames=[{transformOrigin:"top left",transform:`translate(${start.x-end.x}px,${start.y-end.y}px) scale(${start.width/end.width},${start.height/end.height})`,opacity:.45},{transformOrigin:"top left",transform:"none",opacity:1}];
+  return panel.animate(reverse?frames.reverse():frames,{duration:reverse?200:310,easing:"cubic-bezier(.21,.75,.27,1)"});
+}
+function openPanel(button,m) {
+  opener=button;
+  $("panelTitle").textContent=m.name;
+  const rows=available(m.source) ? rowsFor(m.source) : [];
+  $("panelRows").innerHTML=available(m.source) ? rows.map(m.source==="Leads"?leadCard:trackerCard).join("") || '<p class="empty">No records yet.</p>' : '<p class="empty">Unavailable · check the data files.</p>';
+  [...$("panelRows").children].forEach((el,i)=>el.style.setProperty("--i",i));
+  $("panel").showModal(); panelMotion(false);
+}
+async function closePanel() {
+  if(closing) return;
+  closing=true;
+  const a=panelMotion(true);
+  if(a) await a.finished.catch(()=>{});
+  $("panel").close(); closing=false; opener?.focus();
+}
+$("panelClose").onclick=closePanel;
+$("panel").addEventListener("cancel",e=>{e.preventDefault();closePanel();});
+$("counts").addEventListener("click",e=>{
+  const el=e.target.closest(".metric"); if(!el) return;
+  if(e.target.closest(".flip")) {
+    const back=el.classList.toggle("back"), number=el.querySelector("b");
+    cancelAnimationFrame(number.frame);delete number.dataset.value;
+    if(back) number.textContent=modelFor(el).back; else if(healthOk) renderCounts(); else numberIn(number,"Unavailable");
+    e.target.textContent=back?"Count":"Details";
+    if(motion()) el.animate([{transform:"rotateY(0)"},{transform:"rotateY(85deg)",offset:.46},{transform:"rotateY(0)"}],{duration:320});
+  } else if(e.target.closest(".metric-main")) openPanel(el.querySelector(".metric-main"),modelFor(el));
+});
+function highlight() {
+  const nav = $("tabs");
+  const current = nav.querySelector(".active");
+  if (!current) return;
+  const marker = $("marker");
+  marker.style.transform = `translate(${current.offsetLeft}px, ${current.offsetTop}px)`;
+  marker.style.width = current.offsetWidth + "px";
+  marker.style.height = current.offsetHeight + "px";
+  if (!nav.hasAttribute("data-ready")) {
+    marker.getBoundingClientRect();
+    nav.setAttribute("data-ready", "");
+  }
+}
+const menuObserver = new ResizeObserver(highlight);
+menuObserver.observe($("tabs"));
+$("tabs").querySelectorAll("button").forEach(button => menuObserver.observe(button));
+highlight();
+function clearStale() {
+  document.getElementById("counts").innerHTML = "";
+  document.getElementById("list").innerHTML = "<p>Data failed to load.</p>";
+}
+
+function render() {
+  const selected = $("tabs").querySelector(".active");
+  $("viewTitle").textContent = selected.firstChild.textContent.trim();
+  const hasFilters = selected.dataset.view === "Applications";
+  $("stageField").hidden = !hasFilters;
+  const toggle = $("filterToggle");
+  toggle.hidden = !hasFilters;
+  $("filterDrops").hidden = !hasFilters || toggle.getAttribute("aria-expanded") !== "true";
+  const activeFilters = [$("sourceFilter"), $("statusFilter")].filter(field => field.value).length;
+  toggle.querySelector("span").textContent = activeFilters ? "Filters (" + activeFilters + ")" : "Filters";
+  $("search").hidden = ["Queue","Calendar"].includes(view);
+  if (!healthOk) {
+    $("list").textContent = "Open Start-Dashboard.cmd to load " + $("viewTitle").textContent.toLowerCase() + " from your workspace.";
+    return;
+  }
+  renderCounts();
+  // Per-view availability: a missing file makes only the views that
+  // depend on it Unavailable. Views whose files are intact keep their
+  // real numbers, and switching tabs keeps the banner for the view
+  // being shown. Never render a zero count or an empty-list message
+  // for a view whose source file could not be read.
+  const availability = getViewAvailability(view, fileStatus);
+  const list = document.getElementById("list");
+  if (!availability.available) {
+    const names = availability.missing.join(", ");
+    document.getElementById("error").textContent = "Data problem: " + availability.missing.map((n) => "Data file could not be read: " + n).join("; ") + ". This view is Unavailable, not empty.";
+    list.innerHTML = "<p>Unavailable: data file could not be read: " + esc(names) + ". Fix the file, then refresh. Other views whose files are intact still show their real numbers.</p>";
+    return;
+  }
+  const q = norm(document.getElementById("search").value);
+  const src = document.getElementById("sourceFilter").value;
+  const st = document.getElementById("statusFilter").value;
+  if (view === "Queue") {
+    // The queue is the shared actionQueue() helper, not a second copy
+    // of the filter: blocker_queue.csv rows plus tracker rows that are
+    // Pending, Needs user, or Blocked. A Blocked row with no separate
+    // blocker entry still shows here from the tracker alone.
+    const queueRows = data["tracker.csv"].filter((r) => ["Pending", "Needs user", "Blocked"].includes(classifyTrackerRow(r)));
+    const items = actionQueue(data["blocker_queue.csv"], queueRows);
+    list.innerHTML = items.length ? items.map((i) => "<div class='card'><strong>" + esc(i.company) + " - " + esc(i.title) + "</strong><br>" + esc(i.detail || "") + (i.needsUser ? " (needs you)" : "") + "</div>").join("") : "<p>No open blockers.</p>";
+    return;
+  }
+  if (view === "Calendar") {
+    const evs = upcomingEvents(data["follow_up.csv"], 7, new Date());
+    list.innerHTML = evs.length ? evs.map((e) => "<div class='card'><strong>" + esc(e.date) + " - " + esc(e.company) + " - " + esc(e.title) + "</strong><br>" + esc(e.event) + (e.notes ? "<br>" + esc(e.notes) : "") + "</div>").join("") : "<p>No events in the next 7 days.</p>";
+    return;
+  }
+  if (view === "Leads") {
+    const leads = filterVisibleLeads(data["job_pool.csv"], data["tracker.csv"]).filter((l) => {
+      if (q && !norm((l.company || "") + " " + (l.title || "")).includes(q)) return false;
+      return true;
+    });
+    list.innerHTML = leads.length ? leads.map(leadCard).join("") : "<div class='empty'><h3>No leads here yet</h3><p>Add a role to job_pool.csv to see it here.</p></div>";
+    return;
+  }
+  let rows = data["tracker.csv"].filter((r) => {
+    if (q && !norm(r.Company + " " + r.Program).includes(q)) return false;
+    if (src && r.Source !== src) return false;
+    if (st && norm(r["Current Status"]) !== norm(st)) return false;
+    return true;
+  });
+  rows = rows.filter((r) => {
+    const kind = classifyTrackerRow(r);
+    if (view === "Draft") return kind === "Draft" || kind === "Saved";
+    return kind === view;
+  });
+  if (!rows.length) {
+    list.innerHTML = "<p>" + (q || src || st ? "No matching records. Try clearing the filters." : "No records in " + esc($("viewTitle").textContent) + " yet.") + "</p>";
+    return;
+  }
+  list.innerHTML = rows.map(trackerCard).join("");
+}
+// Outcomes can be recorded from the register or its expanded panel.
+document.addEventListener("click", async e => {
+    const b=e.target.closest("[data-outcome]");
+    if (!b || b.disabled) return;
+    b.disabled=true;
+    try {
+    const status=b.dataset.outcome;
+    const today = formatLocalDate(new Date());
+    const body = { applicationId: b.getAttribute("data-application-id") || undefined, jobId: b.getAttribute("data-job-id") || undefined, company: b.getAttribute("data-company"), title: b.getAttribute("data-title"), status };
+    if (status === "Offer") body.offerDate = today;
+    if (status === "Rejected") body.rejectDate = today;
+    const res = await fetch("/api/outcome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) { document.getElementById("error").textContent = "Outcome update failed: " + (await res.text()); return; }
+    if ($("panel").open) await closePanel();
+    await load();
+    } catch (error) { $("error").textContent = error.message; }
+    finally { b.disabled=false; }
+});
+
+async function load() {
+  try {
+    if(moduleError) throw new Error("Open this dashboard through the local launcher to connect your records.");
+    const health = await fetch("/api/health");
+    if (!health.ok) throw new Error("Dashboard server did not answer the health check. Start the dashboard through the launcher.");
+    const healthBody = await health.json();
+    if (healthBody.service !== "job-application-dashboard") throw new Error("The service on port 8420 is not this dashboard. Another service may be using the port.");
+    healthOk = true;
+    const res = await fetch("/api/data");
+    if (!res.ok) throw new Error("Dashboard data failed to load (HTTP " + res.status + "). Start the dashboard through the launcher, not by opening the HTML file directly.");
+    const payload = await res.json();
+    fileStatus = payload.files || {};
+    const bad = Object.entries(fileStatus).filter(([, f]) => f.status !== "ok");
+    // Do NOT stop here: a missing file makes only the views that depend
+    // on it Unavailable. Views whose files are intact still show real
+    // numbers, and render() decides per view. Keep the missing filenames
+    // visible in the banner so nothing looks like "not yet applied".
+    data = payload.data || data;
+    $("workspaceNotice").hidden = true;
+    $("connection").textContent="Workspace connected";
+    $("eventForm").querySelector("button").disabled=false;
+    if (bad.length > 0) {
+      const badNames = bad.map(([name, f]) => name + " - " + (f.error || f.status));
+      document.getElementById("error").textContent = "Data problem: " + badNames.join("; ") + ". Affected views show Unavailable, not zero.";
+    } else {
+      document.getElementById("error").textContent = "";
+    }
+    const sources = [...new Set(data["tracker.csv"].map((r) => r.Source).filter(Boolean))];
+    const statuses = [...new Set(data["tracker.csv"].map((r) => r["Current Status"]).filter(Boolean))];
+    document.getElementById("sourceFilter").innerHTML = "<option value=''>All sources</option>" + sources.map((s) => "<option>" + esc(s) + "</option>").join("");
+    document.getElementById("statusFilter").innerHTML = "<option value=''>All statuses</option>" + statuses.map((s) => "<option>" + esc(s) + "</option>").join("");
+    drawActivity(); render(); highlight();
+  } catch (e) {
+    $("connection").textContent="Workspace offline";
+    $("eventForm").querySelector("button").disabled=true;
+    healthOk=false; $("chart").textContent="Unavailable";
+    $("counts").querySelectorAll("b").forEach(el=>numberIn(el,"Unavailable"));
+    $("workspaceNotice").hidden = !moduleError;
+    $("error").textContent = moduleError ? "" : e.message;
+    render();
+  }
+}
+
+document.getElementById("tabs").addEventListener("click", (e) => {
+  const tab=e.target.closest("button"); if(!tab) return;
+  view=tab.dataset.view === "Applications" ? $("stageSelect").value : tab.dataset.view;
+  document.querySelectorAll("#tabs button").forEach((b) => {b.classList.toggle("active", b === tab); if(b===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+  highlight(); render();
+});
+$("stageSelect").addEventListener("change", e => {
+  view = e.target.value;
+  render();
+});
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("sourceFilter").addEventListener("change", render);
+document.getElementById("statusFilter").addEventListener("change", render);
+document.getElementById("eventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = Object.fromEntries(f.entries());
+  if (!body.applicationId) delete body.applicationId;
+  const res = await fetch("/api/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    let detail = await res.text();
+    try {
+      const parsed = JSON.parse(detail);
+      detail = parsed.error || detail;
+      if (parsed.missingColumns) detail += " Missing: " + parsed.missingColumns.join(", ") + ".";
+    } catch { /* keep the raw text */ }
+    document.getElementById("error").textContent = "Event failed: " + detail;
+    return;
+  }
+  e.target.reset();
+  await load();
+});
+$("today").textContent=new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+$("eventEditor").addEventListener("toggle", () => {
+  $("addEvent").setAttribute("aria-expanded", String($("eventEditor").open));
+});
+$("addEvent").onclick=()=>{
+  $("eventEditor").open=true; $("eventEditor").scrollIntoView({block:"center"});
+  $("eventForm").elements.date.focus();
+};
+$("filterToggle").addEventListener("click", e => {
+  const toggle = e.currentTarget;
+  const open = toggle.getAttribute("aria-expanded") !== "true";
+  toggle.setAttribute("aria-expanded", String(open));
+  $("filterDrops").hidden = !open;
+});
+buildModules();
+load();
+</script>
+</body>
+</html>

@@ -408,3 +408,145 @@ prompt stays. Result: passed in this VM (both browser tests ran).
 - Filling and submitting a real application form on a real ATS site,
   verifying a real posting as open, and reading real emails still
   need a real browser and AI, as before.
+
+## Round 4 - ChatGPT review of commit 644f74a (jobhun_agent_4.0)
+
+Run: Node.js v24, `TZ=America/Vancouver`. All sample data is fictional.
+No real application was submitted. The reviewer cloned the public repo
+at commit 644f74a, confirmed 30 files and a passing public-package
+check, and ran `npm test` as 52 pass, 0 fail, 2 browser tests skipped.
+It found 1 first-launch problem, 2 dashboard problems, and 1 unfinished
+publishing detail. All four are fixed below.
+
+### 1. Launcher health check silently exited 0 from a directory with a space
+
+Problem: `dashboard/check-health.js` line 58 compared `import.meta.url`
+with a hand-built `` `file://${process.argv[1]}` `` string. A path with
+a space encodes as `%20` in the URL (and Windows drive letters and
+backslashes differ too), so from a spaced directory the comparison
+never matched, the script did nothing, printed nothing, and exited 0 -
+which every launcher reads as "this dashboard is already running".
+Reproduced here before the fix: normal path with no server returned
+exit 1 with "No service is answering on port 8420."; the same script
+copied to `/tmp/Job Hunt Test/dashboard/` returned exit 0 with no
+output at all.
+
+Fix: `pathToFileURL(resolve(process.argv[1])).href === import.meta.url`
+in `dashboard/check-health.js`. No other file built a `file://` URL
+by hand (checked: only this line and the browser test's `file://`
+page loads, which are not module-URL comparisons).
+
+Acceptance tests: a new test spawns the real CLI entry point (async
+`spawn`, not `spawnSync` - spawnSync blocks this process's event loop
+and the test server runs in this same process, so it could never
+answer the child's health request while the test waits; a real
+launcher is a separate process and never hits this) from a directory
+named `Job Hunt Test-...`: no server gives exit 1 with the "No
+service" message; its own server on an ephemeral port gives exit 0;
+a different spaced dashboard on the same port gives exit 2. Result:
+passed. End-to-end with separate processes (the reviewer's Windows
+acceptance, Linux equivalent): server started from
+`/tmp/Job Hunt Test/jobhunt-agent-lite/dashboard` on port 8420 -
+CLI from that directory returned 0, CLI from a second spaced copy
+(`/tmp/Job Hunt Test2/...`) returned 2 with the different-dashboard
+message, `/api/health` returned 200 with the service name and a
+16-character fingerprint, `/dashboard.html` returned 200, and after
+stopping the server the CLI returned 1 again.
+
+### 2. Adding a calendar event could report success while dropping the event
+
+Problem: with a `follow_up.csv` whose header lacked the `event`
+column, `POST /api/event` returned HTTP 200 `ok: true`, but
+`rowsToTable()` writes only the columns in the header, so the saved
+row held only date, company, and title and the event text
+("Interview") was lost. Reproduced here before the fix with a
+fictional tracker row and a header of
+`application_id,date,company,title,job_id,notes`: status 200, and
+the file afterwards contained only the header plus
+`APP-001,2026-12-07,Example Corp,Example Data Analyst,FIC-101,`.
+
+Fix: in `server.js` `/api/event`, before writing anything, check that
+the effective `follow_up.csv` header contains every column the event
+writes (`FOLLOW_UP_HEADER`). If any are missing, return HTTP 400
+`{ ok: false, error: "follow_up.csv is missing column(s): event. ...",
+missingColumns: ["event"] }` and leave both files unchanged - a stage
+change carried by the same request is not applied either. A missing
+`follow_up.csv` still creates a new file with the full header, and an
+empty header still defaults to the full header. `dashboard.html` now
+shows the parsed error and the missing column names in the page
+banner instead of raw JSON.
+
+Acceptance test: "event is refused, naming the missing column, when
+follow_up.csv lacks the event column" - 400, error names `event`,
+`missingColumns` is `["event"]`, both files byte-identical afterwards.
+Result: passed. The repro above now returns 400 and the file is
+unchanged.
+
+### 3. A Blocked job could disappear from the Action queue
+
+Problem: README says the Action queue combines open
+`blocker_queue.csv` items with `Needs user` / `Blocked` roles, but
+`dashboard.html` filtered tracker rows to Pending / Needs user only.
+A row marked Blocked with no separate `blocker_queue.csv` entry never
+appeared, and the page could say "No open blockers."
+
+Fix: the Queue view now uses the shared `actionQueue()` helper from
+`dashboard/shared-model.js` (no second copy of the filter in the
+page, per AGENTS.md) with tracker rows filtered to Pending, Needs
+user, and Blocked. The helper's second parameter was renamed from
+`pendingRows` to `queueRows` and its comment now states the three
+categories. A Blocked row with an empty blocker table appears from
+the tracker alone; blocker rows keep their "(needs you)" suffix.
+
+Acceptance tests: unit test "actionQueue keeps a Blocked tracker row
+with an empty blocker table, and excludes Draft and Applied" (the
+Pending / Needs user / Blocked filter is tested there too, since
+`actionQueue` itself only combines what it is given), plus a new
+browser test with exactly the reported case - one Blocked tracker
+row, header-only `blocker_queue.csv`, open the Queue tab: the job and
+its note are visible and "No open blockers." is absent. Result:
+passed, both here and in the browser.
+
+### 4. LICENSE was still a placeholder
+
+Fix: `LICENSE` line 3 is now `Copyright (c) 2026 wenxuan-wang-03`.
+The two upstream copyright lines (Yvonne He, DanielPan12) are kept
+in `LICENSE` and in README Sources, as the review asked. Both README
+TODO lines are deleted: the English "TODO for the maintainer" line
+in Sources and the Chinese "维护者待定事项" line. A grep for TODO
+over the whole lite tree now finds nothing. Note, not yet verified
+here: whether GitHub now detects the license as MIT - the extra
+upstream-attribution section after the MIT text in LICENSE is kept
+per the review, so re-check the license badge on GitHub after
+pushing; if it still shows NOASSERTION, move that section out of
+LICENSE and keep it in README Sources only.
+
+### Automated checks this round
+
+- `node scripts/check-public-package.js`: passed.
+- `npm test` in this VM with the browser available
+  (`PUPPETEER_CORE_PATH=/tmp/browser-test/node_modules`,
+  `CHROMIUM_EXECUTABLE_PATH=/opt/hatch/bin/hatch-chromium-sandbox`):
+  58 tests, 0 failures, 0 skipped (was 54 total in the reviewer's run;
+  +4 new: 1 check-health CLI spaced-directory test, 1 missing-event-
+  column server test, 1 actionQueue unit test, 1 browser Queue test).
+  Without a browser available the same suite is 55 pass, 0 fail,
+  3 browser tests skipped.
+- Grep of the whole lite tree: no TODO left; no personal names,
+  schools, employers, or cities; no long em dash; all CSVs are
+  header-only.
+
+### Still needs a real Windows machine to verify
+
+- The spaced-directory launcher fix was verified on Linux with
+  separate processes (above). The reviewer's Windows acceptance -
+  unzip the fixed version to a directory with a space such as
+  `Job Hunt Test`, double-click the launcher, confirm it starts this
+  copy's dashboard, then start from a second directory and confirm
+  it reports the port conflict - still needs a real Windows run.
+  `pathToFileURL` is the documented Node API for this conversion and
+  handles Windows drive letters and backslashes, but no Windows
+  machine was available here.
+- Filling and submitting a real application form, verifying a real
+  posting as open, and reading real emails still need a real browser
+  and AI, as before.

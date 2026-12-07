@@ -177,6 +177,80 @@ test("browser: homepage loads, two same-name leads visible, Offer from Interview
   }
 });
 
+test("browser: a Blocked tracker row with an empty blocker table still shows in the Action queue", async (t) => {
+  const puppeteer = tryLoadPlaywright();
+  const executablePath = chromiumExecutable();
+  if (!puppeteer || !executablePath) {
+    t.skip("puppeteer-core or a Chromium executable is not available in this environment");
+    return;
+  }
+  const work = mkdtempSync(join(REPO_ROOT, ".browser-test-tmp-"));
+  const dash = join(work, "dashboard");
+  cpSync(DASH_SRC, dash, { recursive: true });
+  const header = TRACKER_HEADER.join(",") + "\n";
+  const row = TRACKER_HEADER.map((h) => ({
+    "Application ID": "APP-001", Industry: "Technology", Company: "Example Corp",
+    Program: "Example Data Analyst", Position: "Remote", "Job ID": "FIC-101",
+    "Apply Date": "2026-01-15", "Interview 1": "", "Interview 2": "", OT: "",
+    "Video Interview": "", "Offer Date": "", "Reject Date": "", Notes: "Waiting on the hiring manager",
+    Source: "Agent", "Current Status": "Blocked", "Last Email Update": "", "Email Message ID": "",
+  }[h] ?? "")).join(",");
+  writeFileSync(join(dash, "tracker.csv"), header + row + "\n", "utf8");
+  writeFileSync(join(dash, "job_pool.csv"), JOB_POOL_HEADER.join(",") + "\n", "utf8");
+  // The exact reported case: the blocker table is header-only, so the
+  // Blocked row can only reach the queue from the tracker itself.
+  writeFileSync(join(dash, "blocker_queue.csv"), "application_id,date,company,title,job_id,blocker,needs_user\n", "utf8");
+
+  const server = createDashboardServer(dash);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await puppeteer.launch({
+    executablePath, headless: true, pipe: true,
+    args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--allow-file-access-from-files"],
+  });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push("pageerror: " + String(e)));
+    page.on("console", (msg) => { if (msg.type() === "error") errors.push("console: " + msg.text()); });
+    await page.setRequestInterception(true);
+    page.on("request", async (req) => {
+      const url = req.url();
+      if (url.startsWith("file:///api/")) {
+        const path = url.slice("file://".length);
+        try {
+          const res = await fetch(base + path, {
+            method: req.method(),
+            headers: { "Content-Type": "application/json" },
+            body: req.method() === "POST" ? req.postData() : undefined,
+          });
+          await req.respond({ status: res.status, contentType: "application/json", body: await res.text() });
+        } catch (e) {
+          await req.respond({ status: 502, contentType: "application/json", body: JSON.stringify({ error: String(e) }) });
+        }
+        return;
+      }
+      if (url.startsWith("file://")) { await req.continue(); return; }
+      await req.abort();
+    });
+    await page.goto("file://" + join(dash, "dashboard.html"), { waitUntil: "load" });
+    await page.waitForFunction(() => document.body.innerText.includes("Total tracker rows"), { timeout: 10000 });
+    await page.evaluate(() => {
+      [...document.querySelectorAll("#tabs button")].find((b) => b.getAttribute("data-view") === "Queue").click();
+    });
+    await page.waitForFunction(() => document.body.innerText.includes("Example Corp"), { timeout: 10000 });
+    const queueText = await page.evaluate(() => document.body.innerText);
+    assert.ok(queueText.includes("Example Data Analyst"), "the Blocked job is visible in the Action queue");
+    assert.ok(queueText.includes("Waiting on the hiring manager"), "the Blocked job's note is visible");
+    assert.ok(!queueText.includes("No open blockers."), "a Blocked job must not read as no open blockers");
+    assert.deepEqual(errors, [], "no module load errors or page errors: " + JSON.stringify(errors));
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("browser: missing follow_up.csv only - Calendar shows Unavailable, Offer still shows", async (t) => {
   const puppeteer = tryLoadPlaywright();
   const executablePath = chromiumExecutable();

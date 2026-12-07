@@ -56,7 +56,7 @@ input, select { padding: 6px; margin: 4px 4px 4px 0; }
 import {
   classifyTrackerRow, classifyTrackerRowDetail, classifyPoolRow, countTracker,
   upcomingEvents, formatLocalDate, leadInTracker, resolveTrackerRow,
-  filterVisibleLeads, formatCount, getViewAvailability,
+  filterVisibleLeads, formatCount, getViewAvailability, actionQueue,
 } from "./shared-model.js";
 
 let data = { "tracker.csv": [], "job_pool.csv": [], "blocker_queue.csv": [], "follow_up.csv": [], "application_log.csv": [] };
@@ -136,10 +136,13 @@ function render() {
   const src = document.getElementById("sourceFilter").value;
   const st = document.getElementById("statusFilter").value;
   if (view === "Queue") {
-    const items = [];
-    for (const b of data["blocker_queue.csv"]) items.push({ company: b.company, title: b.title, detail: b.blocker + (b.needs_user ? " (needs you)" : "") });
-    for (const r of data["tracker.csv"]) if (classifyTrackerRow(r) === "Pending" || classifyTrackerRow(r) === "Needs user") items.push({ company: r.Company, title: r.Program, detail: r.Notes || r["Current Status"] });
-    list.innerHTML = items.length ? items.map((i) => "<div class='card'><strong>" + esc(i.company) + " - " + esc(i.title) + "</strong><br>" + esc(i.detail || "") + "</div>").join("") : "<p>No open blockers.</p>";
+    // The queue is the shared actionQueue() helper, not a second copy
+    // of the filter: blocker_queue.csv rows plus tracker rows that are
+    // Pending, Needs user, or Blocked. A Blocked row with no separate
+    // blocker entry still shows here from the tracker alone.
+    const queueRows = data["tracker.csv"].filter((r) => ["Pending", "Needs user", "Blocked"].includes(classifyTrackerRow(r)));
+    const items = actionQueue(data["blocker_queue.csv"], queueRows);
+    list.innerHTML = items.length ? items.map((i) => "<div class='card'><strong>" + esc(i.company) + " - " + esc(i.title) + "</strong><br>" + esc(i.detail || "") + (i.needsUser ? " (needs you)" : "") + "</div>").join("") : "<p>No open blockers.</p>";
     return;
   }
   if (view === "Calendar") {
@@ -230,7 +233,16 @@ document.getElementById("eventForm").addEventListener("submit", async (e) => {
   const body = Object.fromEntries(f.entries());
   if (!body.applicationId) delete body.applicationId;
   const res = await fetch("/api/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) { document.getElementById("error").textContent = "Event failed: " + (await res.text()); return; }
+  if (!res.ok) {
+    let detail = await res.text();
+    try {
+      const parsed = JSON.parse(detail);
+      detail = parsed.error || detail;
+      if (parsed.missingColumns) detail += " Missing: " + parsed.missingColumns.join(", ") + ".";
+    } catch { /* keep the raw text */ }
+    document.getElementById("error").textContent = "Event failed: " + detail;
+    return;
+  }
   e.target.reset();
   await load();
 });

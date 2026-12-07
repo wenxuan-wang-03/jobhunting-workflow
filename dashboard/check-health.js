@@ -10,6 +10,8 @@
 // directory, hex, first 16 characters.
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const HOST = "127.0.0.1";
 const PORT = 8420;
@@ -55,7 +57,14 @@ export async function checkHealth(dir, portOrFetch = PORT, fetchImpl = fetch) {
   return { code: 0, expected, actual: body.dataDirFingerprint, message: "The running dashboard is this directory's dashboard." };
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+// Compare module URLs, not raw paths: import.meta.url is a file:// URL
+// (spaces become %20, Windows drive letters and backslashes are
+// normalised), while process.argv[1] is a plain filesystem path. The
+// old hand-built `file://${process.argv[1]}` comparison never matched
+// from a directory with a space in it, so the script silently did
+// nothing and exited 0 - which every launcher reads as "this dashboard
+// is already running". pathToFileURL does the encoding correctly.
+const isMain = process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
   const dir = process.argv[2];
   if (!dir) {

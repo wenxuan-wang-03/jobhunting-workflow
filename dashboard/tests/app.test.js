@@ -9,13 +9,13 @@ import {
   countTracker, countPool, pendingSplit, sameRole, isInTracker, upcomingEvents,
   formatLocalDate, parseLocalDate, resolveTrackerRow, leadInTracker,
   filterVisibleLeads, countVisibleLeads, formatCount, getProfileStatus,
-  getViewAvailability,
+  getViewAvailability, actionQueue,
 } from "../shared-model.js";
 import { snapshot, validateSnapshot, writeCSVAtomic, writeFilesAtomically } from "../csv-store.js";
 import { checkRepo, loadMaintainerWords } from "../../scripts/check-public-package.js";
 import { createDashboardServer, dataDirFingerprint, TRACKER_HEADER, JOB_POOL_HEADER, FOLLOW_UP_HEADER } from "../server.js";
 import { checkHealth } from "../check-health.js";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MARKER = "FICT-TEST-MARKER";
@@ -137,6 +137,42 @@ test("pendingSplit separates confirmed-open from unclear", () => {
   ]);
   assert.equal(split.confirmed.length, 1);
   assert.equal(split.unclear.length, 1);
+});
+
+// --- Round 4: a Blocked tracker row must reach the Action queue ---
+// The page used to filter the tracker to Pending / Needs user only, so
+// a Blocked row with no separate blocker_queue.csv entry vanished from
+// the queue and the page could say "No open blockers." The queue is
+// the shared actionQueue() helper: blocker rows plus Pending, Needs
+// user, and Blocked tracker rows.
+
+test("actionQueue keeps a Blocked tracker row with an empty blocker table, and excludes Draft and Applied", () => {
+  const blockedRow = { ...baseRow, "Current Status": "Blocked", Notes: "Waiting on the hiring manager" };
+  const queue = actionQueue([], [blockedRow]);
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].company, "Example Corp");
+  assert.equal(queue[0].title, "Example Data Analyst");
+  assert.equal(queue[0].detail, "Waiting on the hiring manager");
+  // The dashboard filters tracker rows to Pending / Needs user /
+  // Blocked before calling actionQueue; actionQueue itself only
+  // combines what it is given, so the filter is tested here too.
+  const allRows = [
+    { ...baseRow, "Current Status": "Pending" },
+    { ...baseRow, "Current Status": "Needs user" },
+    blockedRow,
+    { ...baseRow, "Current Status": "Draft" },
+    { ...baseRow, "Current Status": "Applied" },
+  ];
+  const eligible = allRows.filter((r) => ["Pending", "Needs user", "Blocked"].includes(classifyTrackerRow(r)));
+  assert.equal(eligible.length, 3);
+  const mixed = actionQueue(
+    [{ application_id: "APP-009", company: "Other Corp", title: "Other Role", job_id: "FIC-009", blocker: "Portal is down", needs_user: "true" }],
+    eligible
+  );
+  assert.equal(mixed.length, 4, "one blocker row plus Pending, Needs user, and Blocked tracker rows");
+  assert.equal(mixed[0].kind, "blocker");
+  assert.equal(mixed[0].needsUser, "true");
+  assert.deepEqual(mixed.slice(1).map((i) => i.detail), ["Pending", "Needs user", "Waiting on the hiring manager"]);
 });
 
 // --- Local calendar days ---
@@ -404,8 +440,41 @@ test("adding a calendar event does not change the application status", async () 
   }
 });
 
-test("event with a stage change but no basis is refused, with a basis it applies", async () => {
+// --- Round 4: an event must not report success when its column is missing ---
+// A follow_up.csv whose header lacks `event` used to get 200 ok:true
+// while rowsToTable() silently dropped the event text, so the user
+// believed an interview was recorded and it was not. The server must
+// refuse before writing anything, name the missing column, and leave
+// both files unchanged - including when the same request also carries
+// a stage change, which must not be applied either.
+
+test("event is refused, naming the missing column, when follow_up.csv lacks the event column", async () => {
   const header = TRACKER_HEADER.join(",") + "\n";
+  const today = formatLocalDate(new Date());
+  const dash = writeTempDashboard({
+    "tracker.csv": header + trackerRow("APP-001", "FIC-101", "Draft") + "\n",
+    "follow_up.csv": "application_id,date,company,title,job_id,notes\n",
+  });
+  const { server, base } = await startTempServer(dash);
+  try {
+    const beforeFollow = readFileSync(join(dash, "follow_up.csv"), "utf8");
+    const beforeTracker = readFileSync(join(dash, "tracker.csv"), "utf8");
+    const { status, body } = await postJson(base, "/api/event", {
+      applicationId: "APP-001", date: today, company: "Example Corp",
+      title: "Example Data Analyst", event: "Interview",
+      newStatus: "Interview", basis: "Interview invitation received",
+    });
+    assert.equal(status, 400);
+    assert.ok(String(body.error || "").includes("event"), "the error must name the missing column, got: " + JSON.stringify(body));
+    assert.deepEqual(body.missingColumns, ["event"]);
+    assert.equal(readFileSync(join(dash, "follow_up.csv"), "utf8"), beforeFollow, "the follow-up file must be left unchanged");
+    assert.equal(readFileSync(join(dash, "tracker.csv"), "utf8"), beforeTracker, "the stage change must not be applied either");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("event with a stage change but no basis is refused, with a basis it applies", async () => {  const header = TRACKER_HEADER.join(",") + "\n";
   const today = formatLocalDate(new Date());
   const dash = writeTempDashboard({
     "tracker.csv": header + trackerRow("APP-001", "FIC-101", "Draft") + "\n",
@@ -598,6 +667,60 @@ test("checkHealth: no server is code 1, same directory is code 0, other director
     await new Promise((resolve) => server.close(resolve));
   }
   assert.equal((await checkHealth(dashA)).code, 1);
+});
+
+// --- Round 4: check-health.js CLI entry from a directory with a space ---
+// The old entry check compared import.meta.url with a hand-built
+// `file://${process.argv[1]}` string. From a path with a space the URL
+// encodes it as %20, the comparison never matched, the script silently
+// did nothing and exited 0 - which every launcher reads as "this
+// dashboard is already running". These tests exercise the real CLI
+// entry point (spawned node), not just the exported checkHealth()
+// function, from a directory whose path contains a space.
+
+test("check-health.js CLI from a spaced directory returns 1 with no server, 0 for its own running server", async () => {
+  // Run the CLI with async spawn, not spawnSync: spawnSync blocks this
+  // process's event loop, and the test server runs in this same process,
+  // so it could never answer the child's health request while we wait.
+  // (A real launcher is a separate process, so it never hits this.)
+  const runCli = (args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { encoding: "utf8" });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => { stdout += d; });
+    child.stderr.on("data", (d) => { stderr += d; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+  const work = mkdtempSync(join(tmpdir(), "Job Hunt Test-"));
+  const dash = join(work, "dashboard");
+  cpSync(join(REPO_ROOT, "dashboard"), dash, { recursive: true });
+  const script = join(dash, "check-health.js");
+  try {
+    const none = await runCli([script, dash]);
+    assert.equal(none.status, 1, "no server must be exit 1, not a silent 0; stdout=" + JSON.stringify(none.stdout) + " stderr=" + JSON.stringify(none.stderr));
+    assert.ok((none.stderr || "").includes("No service is answering"), "the spaced-path run must print its check result, got: " + JSON.stringify(none.stderr));
+    const { server, base } = await startTempServer(dash);
+    const port = Number(new URL(base).port);
+    try {
+      const same = await runCli([script, dash, String(port)]);
+      assert.equal(same.status, 0, "its own running server must be exit 0; stdout=" + JSON.stringify(same.stdout) + " stderr=" + JSON.stringify(same.stderr));
+      assert.ok((same.stdout || "").includes("running dashboard"), "the spaced-path run must confirm the running dashboard, got: " + JSON.stringify(same.stdout));
+      const otherWork = mkdtempSync(join(tmpdir(), "Job Hunt Test-"));
+      const otherDash = join(otherWork, "dashboard");
+      cpSync(join(REPO_ROOT, "dashboard"), otherDash, { recursive: true });
+      try {
+        const conflict = await runCli([join(otherDash, "check-health.js"), otherDash, String(port)]);
+        assert.equal(conflict.status, 2, "a different spaced dashboard on the same port must be exit 2; stdout=" + JSON.stringify(conflict.stdout) + " stderr=" + JSON.stringify(conflict.stderr));
+      } finally {
+        rmSync(otherWork, { recursive: true, force: true });
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("launcher scripts verify service name and directory fingerprint, not a fixed string", () => {

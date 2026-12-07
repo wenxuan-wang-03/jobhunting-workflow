@@ -176,7 +176,6 @@ Maintainer-private words: if you maintain this template and have your own words 
   - Copyright (c) 2026 DanielPan12 (JobHuntBot adaptation)
   JobHuntBot states it is a renamed/adapted derivative of Yvonne He's open-source ApplyPilot workflow. Nothing in this project was taken from the separate PyPI project also called ApplyPilot (AGPL-3.0), which is a different project that shares the name.
 - **What this project changed:** the skill was rewritten as a generic, config-first template with blank placeholders and mandatory first-run onboarding; the tracker gained a stable Application ID and a Job ID column; the dashboard gained a Leads view, a shared browser-safe status classification, local-date handling, a loopback-only server with a directory-fingerprint health check, and a real browser test; and the public-package check was rewritten to contain no personal words at all.
-- **TODO for the maintainer:** choose your public account name and put it in `LICENSE` where it currently says `[TODO: replace with your public account name before publishing - see README, Sources]`.
 
 ## License
 
@@ -256,7 +255,6 @@ npm test
   - Copyright (c) 2026 DanielPan12 (JobHuntBot adaptation)
   JobHuntBot 自述是 Yvonne He 的开源 ApplyPilot 工作流的改名 / 改编衍生版本。本项目没有取用 PyPI 上另一个同名 ApplyPilot 项目（AGPL-3.0）的内容，那是另一个同名项目。
 - **本项目的改动：** 把 skill 改写成通用、配置优先的模板，全部留空占位符，并加了强制的首次 onboarding；tracker 增加了稳定的 Application ID 和 Job ID 列；看板增加了线索视图、浏览器和服务端共用的状态分类、本地日期处理、只监听本机的服务加目录指纹健康检查，以及真正的浏览器测试；发布检查改写成完全不含任何个人词。
-- **维护者待定事项：** 在 `LICENSE` 里填你的公开账号名。
 
 ## 许可证
 

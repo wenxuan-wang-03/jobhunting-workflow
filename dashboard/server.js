@@ -209,6 +209,23 @@ export function createDashboardServer(dir) {
         const followPath = join(dir, "follow_up.csv");
         const follow = existsSync(followPath) ? readCSV(followPath) : { header: FOLLOW_UP_HEADER, objects: [] };
         const followHeader = follow.header.length > 0 ? follow.header : FOLLOW_UP_HEADER;
+        // Refuse to save an event the header cannot hold. rowsToTable()
+        // writes only the columns in the header, so a follow_up.csv
+        // missing the `event` column used to return 200 ok:true while
+        // silently dropping the event text - the user thought the
+        // interview was recorded and it was not. Check every column
+        // this event writes before touching any file, name the missing
+        // ones, and leave both files unchanged so the user can fix the
+        // header and retry instead of believing a save succeeded.
+        const missingFollowColumns = FOLLOW_UP_HEADER.filter((h) => !followHeader.includes(h));
+        if (missingFollowColumns.length > 0) {
+          sendJson(res, 400, {
+            ok: false,
+            error: "follow_up.csv is missing column(s): " + missingFollowColumns.join(", ") + ". The event was not saved. Add the missing column(s) to the follow_up.csv header and try again.",
+            missingColumns: missingFollowColumns,
+          });
+          return;
+        }
         const newEvent = {
           application_id: String(matched["Application ID"] ?? applicationId ?? ""),
           date, company: canonicalCompany, title: canonicalTitle,

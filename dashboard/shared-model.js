@@ -224,13 +224,17 @@ export function pendingSplit(poolRows) {
   return { confirmed, unclear };
 }
 
-// Combine open blocker rows with Needs user / Blocked roles, keeping every item.
-export function actionQueue(blockerRows, pendingRows) {
+// Combine open blocker rows with Pending / Needs user / Blocked
+// tracker roles, keeping every item. The caller filters the tracker
+// rows to those three categories; Draft, Saved, Applied and ended
+// rows never reach the queue. A Blocked row with no separate
+// blocker_queue.csv entry still appears here from the tracker alone.
+export function actionQueue(blockerRows, queueRows) {
   const queue = [];
   for (const b of blockerRows || []) {
     queue.push({ kind: "blocker", applicationId: b.application_id || "", company: b.company, title: b.title, job_id: b.job_id, detail: b.blocker, needsUser: b.needs_user });
   }
-  for (const p of pendingRows || []) {
+  for (const p of queueRows || []) {
     queue.push({ kind: "pending", applicationId: p["Application ID"] || "", company: p.Company, title: p.Program, job_id: p["Job ID"] || "", detail: p.Notes || p["Current Status"], needsUser: "" });
   }
   return queue;

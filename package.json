@@ -1,0 +1,13 @@
+{
+  "description": "Lite version of the agent-led job application workflow with a local progress-tracking dashboard - same behaviour, fewer files",
+  "license": "MIT",
+  "name": "job-application-agent-lite",
+  "private": false,
+  "scripts": {
+    "check-public": "node scripts/check-public-package.js",
+    "start": "node dashboard/server.js",
+    "test": "node --test dashboard/tests/app.test.js dashboard/tests/browser.test.js"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

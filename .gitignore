@@ -1,0 +1,31 @@
+# Private working material - never commit filled copies
+my-materials/
+candidate_profile.json
+candidate_profile.draft.json
+application_rules.md
+candidate-materials.md
+application-progress.json
+
+# Filled dashboard data - the empty starter CSVs in dashboard/ are header-only and ARE tracked.
+# Fill the copies in your private working directory, not in this repo.
+# The public-package check rejects any starter CSV that gains a data row.
+
+# Resumes and personal documents
+*.docx
+*.pdf
+*.doc
+
+# Maintainer-private words for the public-package check - local only, never commit
+.maintainer-sensitive-words.txt
+
+# Credentials and secrets
+.env
+*.pem
+*.key
+credentials*.json
+*secret*
+
+# Dependencies and OS files
+node_modules/
+.DS_Store
+Thumbs.db

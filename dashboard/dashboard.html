@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Application Dashboard</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 24px; color: #222; }
+h1 { font-size: 22px; }
+.tabs button { margin-right: 6px; padding: 6px 12px; cursor: pointer; }
+.tabs button.active { background: #222; color: #fff; }
+.card { border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin: 10px 0; }
+.counts { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; }
+.counts div { border: 1px solid #ccc; border-radius: 6px; padding: 8px 14px; }
+input, select { padding: 6px; margin: 4px 4px 4px 0; }
+.error { color: #a00; }
+.muted { color: #666; font-size: 13px; }
+.tag { display: inline-block; background: #eee; border-radius: 4px; padding: 1px 6px; font-size: 12px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<h1>Job Application Dashboard</h1>
+<p class="muted">Local only: this page talks to the dashboard server on 127.0.0.1. The tracker is the application record; job_pool.csv is the lead pool. A role in both is counted once, from the tracker.</p>
+<div id="error" class="error"></div>
+<div class="counts" id="counts"></div>
+<div>
+  <input id="search" type="search" placeholder="Search company or title">
+  <select id="sourceFilter"><option value="">All sources</option></select>
+  <select id="statusFilter"><option value="">All statuses</option></select>
+</div>
+<div class="tabs" id="tabs">
+  <button data-view="Leads">Leads</button>
+  <button data-view="Applied">Applied</button>
+  <button data-view="Pending">Pending</button>
+  <button data-view="Draft">Draft</button>
+  <button data-view="Interview">Interview</button>
+  <button data-view="Rejected">Rejected</button>
+  <button data-view="Offer">Offer received</button>
+  <button data-view="Needs review">Needs review</button>
+  <button data-view="Queue">Action queue</button>
+  <button data-view="Calendar">7-day calendar</button>
+</div>
+<div id="list"></div>
+<h2>Add calendar event</h2>
+<form id="eventForm">
+  <input name="date" type="date" required>
+  <input name="company" placeholder="Company" required>
+  <input name="title" placeholder="Exact job title" required>
+  <input name="applicationId" placeholder="Application ID (optional, use it when two jobs share a company and title)">
+  <input name="event" placeholder="Event, for example second interview" required>
+  <input name="notes" placeholder="Notes (optional)">
+  <button type="submit">+ Add event</button>
+</form>
+<p class="muted">Adding an event only records the event. It never changes the application status. Record an outcome with the buttons on an Applied, Interview, Offer, or Rejected card. Saving an event requires the company and title to match a tracker row; when two jobs share a company and title, give the Application ID.</p>
+<script type="module">
+import {
+  classifyTrackerRow, classifyTrackerRowDetail, classifyPoolRow, countTracker,
+  upcomingEvents, formatLocalDate, leadInTracker, resolveTrackerRow,
+  filterVisibleLeads, formatCount, getViewAvailability,
+} from "./shared-model.js";
+
+let data = { "tracker.csv": [], "job_pool.csv": [], "blocker_queue.csv": [], "follow_up.csv": [], "application_log.csv": [] };
+let fileStatus = {};
+let view = "Leads";
+let healthOk = false;
+
+function norm(s) { return String(s || "").trim().toLowerCase(); }
+function esc(s) { return String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function escAttr(s) { return esc(s).replace(/'/g, "&#39;"); }
+
+function outcomeButtons(r) {
+  const id = escAttr(r["Application ID"] || "");
+  const jobId = escAttr(r["Job ID"] || "");
+  const company = escAttr(r.Company);
+  const title = escAttr(r.Program);
+  return "<br><button data-outcome='Offer' data-application-id='" + id + "' data-job-id='" + jobId + "' data-company='" + company + "' data-title='" + title + "'>Offer received</button> <button data-outcome='Rejected' data-application-id='" + id + "' data-job-id='" + jobId + "' data-company='" + company + "' data-title='" + title + "'>Rejected</button>";
+}
+
+function trackerCard(r) {
+  const detail = classifyTrackerRowDetail(r);
+  const kind = detail.category;
+  // Offer and Rejected buttons appear on Applied, Interview, Offer, and
+  // Rejected cards, so a mistaken result (for example an Offer recorded
+  // in error) can be corrected from the card itself.
+  const actions = (kind === "Applied" || kind === "Interview" || kind === "Offer" || kind === "Rejected") ? outcomeButtons(r) : "";
+  return "<div class='card'><strong>" + esc(r.Company) + " - " + esc(r.Program) + "</strong> <span class='tag'>" + esc(detail.label) + "</span><br>Application ID: " + esc(r["Application ID"] || "") + " | Job ID: " + esc(r["Job ID"] || "") + "<br>Status: " + esc(r["Current Status"] || "") + " | Applied: " + esc(r["Apply Date"] || "") + " | Source: " + esc(r.Source || "") + "<br>Position: " + esc(r.Position || "") + " | Notes: " + esc(r.Notes || "") + "<br>Interview 1: " + esc(r["Interview 1"] || "") + " | Interview 2: " + esc(r["Interview 2"] || "") + " | OT: " + esc(r.OT || "") + " | Offer: " + esc(r["Offer Date"] || "") + " | Reject: " + esc(r["Reject Date"] || "") + actions + "</div>";
+}
+
+function leadCard(l) {
+  const origin = l.field_origin || "";
+  const link = l.url ? "<a href='" + escAttr(l.url) + "' target='_blank' rel='noopener'>Official posting</a>" : "Official link: not recorded";
+  return "<div class='card'><strong>" + esc(l.company) + " - " + esc(l.title) + "</strong><br>" + link + "<br>Location: " + esc(l.location || "") + " | Job ID: " + esc(l.job_id || "") + " | Published: " + esc(l.posted_date || "") + " | Deadline: " + esc(l.deadline || "") + "<br>Open status: " + esc(l.cohort_match_status || l.status || "") + "<br>Why it matches (agent judgment): " + esc(l.match_reason || "") + "<br>Main gaps (agent judgment): " + esc(l.main_gaps || "") + "<br>Suggested resume version: " + esc(l.suggested_resume_version || "") + "<br><span class='muted'>Field origin: " + esc(origin || "not recorded") + " - fields listed as from the posting came from the official posting page; match reason, gaps, and the suggested resume version are the agent's judgment.</span></div>";
+}
+
+function fileOk(name) {
+  return !fileStatus[name] || fileStatus[name].status === "ok";
+}
+
+function renderCounts() {
+  const c = countTracker(data["tracker.csv"]);
+  const trackerOk = fileOk("tracker.csv");
+  const poolOk = fileOk("job_pool.csv");
+  const leadsOk = poolOk && trackerOk;
+  const el = document.getElementById("counts");
+  el.innerHTML = [
+    ["Leads", formatCount(filterVisibleLeads(data["job_pool.csv"], data["tracker.csv"]).length, leadsOk)],
+    ["Applied", formatCount(c.applied, trackerOk)], ["Pending", formatCount(c.pending, trackerOk)],
+    ["Draft", formatCount(c.draft + c.saved, trackerOk)],
+    ["Interview", formatCount(c.interview, trackerOk)], ["Rejected", formatCount(c.rejected, trackerOk)],
+    ["Offer", formatCount(c.offer, trackerOk)],
+    ["Needs review", formatCount(c.needsReview, trackerOk)], ["Total tracker rows", formatCount(c.total, trackerOk)],
+  ].map(([k, v]) => "<div><strong>" + k + "</strong><br>" + v + "</div>").join("");
+}
+
+function clearStale() {
+  document.getElementById("counts").innerHTML = "";
+  document.getElementById("list").innerHTML = "<p>Data failed to load.</p>";
+}
+
+function render() {
+  renderCounts();
+  // Per-view availability: a missing file makes only the views that
+  // depend on it Unavailable. Views whose files are intact keep their
+  // real numbers, and switching tabs keeps the banner for the view
+  // being shown. Never render a zero count or an empty-list message
+  // for a view whose source file could not be read.
+  const availability = getViewAvailability(view, fileStatus);
+  const list = document.getElementById("list");
+  if (!availability.available) {
+    const names = availability.missing.join(", ");
+    document.getElementById("error").textContent = "Data problem: " + availability.missing.map((n) => "Data file could not be read: " + n).join("; ") + ". This view is Unavailable, not empty.";
+    list.innerHTML = "<p>Unavailable: data file could not be read: " + esc(names) + ". Fix the file, then refresh. Other views whose files are intact still show their real numbers.</p>";
+    return;
+  }
+  const q = norm(document.getElementById("search").value);
+  const src = document.getElementById("sourceFilter").value;
+  const st = document.getElementById("statusFilter").value;
+  if (view === "Queue") {
+    const items = [];
+    for (const b of data["blocker_queue.csv"]) items.push({ company: b.company, title: b.title, detail: b.blocker + (b.needs_user ? " (needs you)" : "") });
+    for (const r of data["tracker.csv"]) if (classifyTrackerRow(r) === "Pending" || classifyTrackerRow(r) === "Needs user") items.push({ company: r.Company, title: r.Program, detail: r.Notes || r["Current Status"] });
+    list.innerHTML = items.length ? items.map((i) => "<div class='card'><strong>" + esc(i.company) + " - " + esc(i.title) + "</strong><br>" + esc(i.detail || "") + "</div>").join("") : "<p>No open blockers.</p>";
+    return;
+  }
+  if (view === "Calendar") {
+    const evs = upcomingEvents(data["follow_up.csv"], 7, new Date());
+    list.innerHTML = evs.length ? evs.map((e) => "<div class='card'><strong>" + esc(e.date) + " - " + esc(e.company) + " - " + esc(e.title) + "</strong><br>" + esc(e.event) + (e.notes ? "<br>" + esc(e.notes) : "") + "</div>").join("") : "<p>No events in the next 7 days.</p>";
+    return;
+  }
+  if (view === "Leads") {
+    const leads = filterVisibleLeads(data["job_pool.csv"], data["tracker.csv"]).filter((l) => {
+      if (q && !norm((l.company || "") + " " + (l.title || "")).includes(q)) return false;
+      return true;
+    });
+    list.innerHTML = leads.length ? leads.map(leadCard).join("") : "<p>No leads yet. Add a lead to job_pool.csv, or run a lead-finding trial: the Leads view is where first-search results appear, before anything is submitted.</p>";
+    return;
+  }
+  let rows = data["tracker.csv"].filter((r) => {
+    if (q && !norm(r.Company + " " + r.Program).includes(q)) return false;
+    if (src && r.Source !== src) return false;
+    if (st && norm(r["Current Status"]) !== norm(st)) return false;
+    return true;
+  });
+  rows = rows.filter((r) => {
+    const kind = classifyTrackerRow(r);
+    if (view === "Draft") return kind === "Draft" || kind === "Saved";
+    return kind === view;
+  });
+  if (!rows.length) { list.innerHTML = "<p>No rows in this view.</p>"; return; }
+  list.innerHTML = rows.map(trackerCard).join("");
+  list.querySelectorAll("[data-outcome]").forEach((b) => b.addEventListener("click", async () => {
+    const status = b.getAttribute("data-outcome");
+    const today = formatLocalDate(new Date());
+    const body = { applicationId: b.getAttribute("data-application-id") || undefined, jobId: b.getAttribute("data-job-id") || undefined, company: b.getAttribute("data-company"), title: b.getAttribute("data-title"), status };
+    if (status === "Offer") body.offerDate = today;
+    if (status === "Rejected") body.rejectDate = today;
+    const res = await fetch("/api/outcome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) { document.getElementById("error").textContent = "Outcome update failed: " + (await res.text()); return; }
+    await load();
+  }));
+}
+
+async function load() {
+  try {
+    const health = await fetch("/api/health");
+    if (!health.ok) throw new Error("Dashboard server did not answer the health check. Start the dashboard through the launcher.");
+    const healthBody = await health.json();
+    if (healthBody.service !== "job-application-dashboard") throw new Error("The service on port 8420 is not this dashboard. Another service may be using the port.");
+    healthOk = true;
+    const res = await fetch("/api/data");
+    if (!res.ok) throw new Error("Dashboard data failed to load (HTTP " + res.status + "). Start the dashboard through the launcher, not by opening the HTML file directly.");
+    const payload = await res.json();
+    fileStatus = payload.files || {};
+    const bad = Object.entries(fileStatus).filter(([, f]) => f.status !== "ok");
+    // Do NOT stop here: a missing file makes only the views that depend
+    // on it Unavailable. Views whose files are intact still show real
+    // numbers, and render() decides per view. Keep the missing filenames
+    // visible in the banner so nothing looks like "not yet applied".
+    data = payload.data || data;
+    if (bad.length > 0) {
+      const badNames = bad.map(([name, f]) => name + " - " + (f.error || f.status));
+      document.getElementById("error").textContent = "Data problem: " + badNames.join("; ") + ". Affected views show Unavailable, not zero.";
+    } else {
+      document.getElementById("error").textContent = "";
+    }
+    const sources = [...new Set(data["tracker.csv"].map((r) => r.Source).filter(Boolean))];
+    const statuses = [...new Set(data["tracker.csv"].map((r) => r["Current Status"]).filter(Boolean))];
+    document.getElementById("sourceFilter").innerHTML = "<option value=''>All sources</option>" + sources.map((s) => "<option>" + esc(s) + "</option>").join("");
+    document.getElementById("statusFilter").innerHTML = "<option value=''>All statuses</option>" + statuses.map((s) => "<option>" + esc(s) + "</option>").join("");
+    render();
+  } catch (e) {
+    clearStale();
+    document.getElementById("error").textContent = e.message;
+    document.getElementById("list").innerHTML = "<p>Data failed to load. Start the dashboard through the launcher and refresh.</p>";
+  }
+}
+
+document.getElementById("tabs").addEventListener("click", (e) => {
+  if (e.target.tagName !== "BUTTON") return;
+  view = e.target.getAttribute("data-view");
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === e.target));
+  render();
+});
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("sourceFilter").addEventListener("change", render);
+document.getElementById("statusFilter").addEventListener("change", render);
+document.getElementById("eventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = Object.fromEntries(f.entries());
+  if (!body.applicationId) delete body.applicationId;
+  const res = await fetch("/api/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) { document.getElementById("error").textContent = "Event failed: " + (await res.text()); return; }
+  e.target.reset();
+  await load();
+});
+load();
+</script>
+</body>
+</html>
